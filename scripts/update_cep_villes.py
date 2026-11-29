@@ -184,7 +184,7 @@ def build_hourly(city_series: dict[str, Any], utc_offset_hours: float) -> list[d
             "time_utc": iso_time,
             "local_hour": int(round((lead + utc_offset_hours) % 24)),
             "temperature_c": temp,
-            "condition_code": condition_code(cloud, precip, snow),
+            "condition_code": condition_code(cloud, precip, snow, temp),
             "precip_pct": precip_probability_pct(precip, cloud),
             "precip_mm": round_to(precip, 0.5),
             "wind_kmh": round_to(city_series["wind_kmh"][j], 5.0),
@@ -193,11 +193,17 @@ def build_hourly(city_series: dict[str, Any], utc_offset_hours: float) -> list[d
     return hourly
 
 
-def condition_code(cloud_pct: float, precip_mm: float, snow_mm: float) -> int:
-    """0 clair · 1 peu nuageux · 2 nuageux · 3 pluie · 4 forte pluie · 5 neige."""
+def condition_code(
+    cloud_pct: float, precip_mm: float, snow_mm: float, temperature_c: float | None = None
+) -> int:
+    """0 clair · 1 peu nuageux · 2 nuageux · 3 pluie · 4 forte pluie · 5 neige.
+
+    Neige seulement quand elle est franche (≤ 0,5°C) : au-dessus, pluie et neige mêlées = pluie.
+    """
     if not math.isfinite(cloud_pct):
         return 0
-    if math.isfinite(snow_mm) and snow_mm >= 0.1:
+    neige_franche = temperature_c is None or not math.isfinite(temperature_c) or temperature_c <= 0.5
+    if math.isfinite(snow_mm) and snow_mm >= 0.1 and neige_franche:
         return 5
     if math.isfinite(precip_mm) and precip_mm >= 5:
         return 4
@@ -350,6 +356,7 @@ def build_product(
                 series[i]["cloud_pct"][j] or 0.0,
                 series[i]["precip_mm"][j] or 0.0,
                 series[i]["snow_mm"][j] or 0.0,
+                temp,
             )
             entry["condition"] = max(entry["condition"], code)
 
@@ -361,6 +368,7 @@ def build_product(
                 series[i]["cloud_pct"][now_index] or 0.0 if series[i]["cloud_pct"] else 0.0,
                 series[i]["precip_mm"][now_index] or 0.0 if series[i]["precip_mm"] else 0.0,
                 series[i]["snow_mm"][now_index] or 0.0 if series[i]["snow_mm"] else 0.0,
+                series[i]["temperature_c"][now_index] if series[i]["temperature_c"] else None,
             ),
             "wind_kmh": round_to(series[i]["wind_kmh"][now_index], 5.0) if series[i]["wind_kmh"] else None,
         }

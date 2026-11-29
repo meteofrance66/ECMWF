@@ -314,9 +314,12 @@ def rain_nearby_points(latitude: float, longitude: float) -> dict[int, tuple[flo
 # potentiellement marin/lagunaire plutôt que représentatif du sol de la
 # commune (grilles côtières IFS 0,25° : la maille la plus proche tombe
 # parfois en mer ou sur un étang littoral, ce qui amortit artificiellement
-# les températures diurnes des villes côtières comme Perpignan).
+# les températures diurnes des villes côtières). Les points en mer de l'IFS
+# sont entre -16 et 2 m ; à 10 m, le seuil écartait aussi le point de la
+# plaine du Roussillon (42,75° N / 3,0° E, 6 m) et envoyait Perpignan sur un
+# point à 136 m et Canet-en-Roussillon sur un point à 247 m dans les Albères.
 LAND_SEARCH_RADIUS_KM = 32.0
-SEA_LIKE_ALTITUDE_M = 10.0
+SEA_LIKE_ALTITUDE_M = 5.0
 
 
 def nearby_grid_points(
@@ -994,7 +997,9 @@ def transform_step(
     condition[np.isfinite(gust_speed) & (gust_speed >= 70)] = 9
     condition[np.isfinite(precipitation) & (precipitation >= 0.1)] = 5
     condition[np.isfinite(precipitation) & (precipitation >= 5)] = 6
-    condition[np.isfinite(snow) & (snow >= 0.1)] = 7
+    # Neige seulement quand elle est franche (même règle que snow_phase_code = 3) : au-dessus de 0,5°C
+    # le modèle donne de la pluie et neige mêlées, qui garde l'icône de pluie (code 5 ou 6).
+    condition[np.isfinite(snow) & (snow >= 0.1) & np.isfinite(temperature) & (temperature <= 0.5)] = 7
 
     step_hours = 3.0 if lead_hour <= 144 else 6.0
     thunder, lightning, hail, convective_precipitation, storm_type = (

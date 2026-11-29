@@ -320,6 +320,29 @@ class CEPGridTests(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(theta_e)))
         self.assertTrue(np.all(np.isfinite(theta_w)))
 
+    def test_snow_icon_only_for_true_snow(self) -> None:
+        # Pluie et neige mêlées (2,5°C) : icône de pluie ; neige franche (-1°C) : icône neige.
+        shape = (2,)
+        raw = {
+            "temperature_k": np.array([275.65, 272.15]),
+            "dewpoint_k": np.array([271.15, 270.15]),
+            "cloud_total_fraction": np.array([100.0, 100.0]),
+            "precipitation_total_m": np.array([2.0, 2.0]),
+            "snow_total_m": np.array([1.0, 1.0]),
+        }
+        result, _state = transform_step(raw, np.zeros(shape), {}, 3)
+        self.assertEqual(int(result["condition_code"][0]), 5)
+        self.assertEqual(int(result["snow_phase_code"][0]), 2)
+        self.assertEqual(int(result["condition_code"][1]), 7)
+        self.assertEqual(int(result["snow_phase_code"][1]), 3)
+
+    def test_city_snow_icon_only_for_true_snow(self) -> None:
+        from update_cep_villes import condition_code
+
+        self.assertEqual(condition_code(100.0, 1.0, 0.5, 2.5), 3)
+        self.assertEqual(condition_code(100.0, 1.0, 0.5, 0.0), 5)
+        self.assertEqual(condition_code(100.0, 1.0, 0.5), 5)
+
 
 if __name__ == "__main__":
     unittest.main()
